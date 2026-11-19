@@ -32,3 +32,12 @@ def verify_artifacts(model_dir: Path, manifest: Path = MANIFEST) -> list[Path]:
     if not verified:
         raise ValueError('El manifiesto de artefactos está vacío')
     return verified
+
+
+if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Verificar los SHA-256 del modelo BCS')
+    parser.add_argument('--model-dir', type=Path, required=True)
+    args = parser.parse_args()
+    print(f'Artefactos verificados: {len(verify_artifacts(args.model_dir))}')
