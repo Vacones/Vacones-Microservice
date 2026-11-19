@@ -20,6 +20,11 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -r requirements-test.txt
       - run: python -m compileall -q app tests
       - run: python -m pytest -q
+      - name: Validar configuración de Compose
+        env:
+          MODEL_HOST_PATH: /tmp/vacones-modelo
+          PHOTO_HOST_PATH: /tmp/vacones-fotos
+        run: docker compose -f compose.yaml config --quiet
       - name: Revisar artefactos y datos privados rastreados
         run: |
           python - <<'PY'

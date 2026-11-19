@@ -1,0 +1,27 @@
+services:
+  bcs:
+    build: .
+    image: vacones-bcs:local
+    environment:
+      MODEL_DIR: /app/modelo
+      PHOTO_DIR: /app/fotos_locales
+      PHOTO_SOURCE: ${PHOTO_SOURCE:-local}
+      BCS_BUCKET: ${BCS_BUCKET:-}
+      TORCH_THREADS: ${TORCH_THREADS:-2}
+    volumes:
+      - type: bind
+        source: ${MODEL_HOST_PATH:?Define MODEL_HOST_PATH en .env}
+        target: /app/modelo
+        read_only: true
+      - type: bind
+        source: ${PHOTO_HOST_PATH:?Define PHOTO_HOST_PATH en .env}
+        target: /app/fotos_locales
+        read_only: true
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
