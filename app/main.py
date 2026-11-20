@@ -24,7 +24,12 @@ def create_app(runtime_loader=None, photo_reader_loader=None):
     async def lifespan(application: FastAPI):
         if runtime_loader is None:
             model_dir = Path(os.getenv('MODEL_DIR', 'modelo')).resolve()
-            verify_artifacts(model_dir)
+            model_prefix = os.getenv('MODEL_S3_PREFIX', '').strip()
+            if model_prefix:
+                from .model_storage import ensure_model_artifacts
+                ensure_model_artifacts(model_dir, os.getenv('BCS_BUCKET', ''), model_prefix)
+            else:
+                verify_artifacts(model_dir)
             from .inference import ModelRuntime
             runtime = ModelRuntime.load(model_dir)
         else:
