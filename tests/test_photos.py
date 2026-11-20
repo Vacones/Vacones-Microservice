@@ -1,5 +1,6 @@
 from io import BytesIO
 from uuid import uuid4
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -44,3 +45,15 @@ def test_s3_reader_uses_exact_bucket_and_key():
 
     reader = PhotoReader(source='s3', bucket='vacones-private', s3_client=FakeS3())
     assert reader.read(analysis_id, key).size == (8, 8)
+
+
+def test_s3_reader_uses_bucket_endpoint(monkeypatch):
+    monkeypatch.setenv('S3_ENDPOINT', 'https://storage.example.test')
+    monkeypatch.setenv('AWS_DEFAULT_REGION', 'auto')
+    with patch('boto3.client') as create_client:
+        PhotoReader(source='s3', bucket='vacones-private')
+    args, kwargs = create_client.call_args
+    assert args == ('s3',)
+    assert kwargs['endpoint_url'] == 'https://storage.example.test'
+    assert kwargs['region_name'] == 'auto'
+    assert kwargs['config'].s3['addressing_style'] == 'virtual'

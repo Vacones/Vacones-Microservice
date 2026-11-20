@@ -3,6 +3,7 @@
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID
+import os
 
 from PIL import Image, ImageOps
 
@@ -21,7 +22,13 @@ class PhotoReader:
         self.s3_client = s3_client
         if source == 's3' and s3_client is None:
             import boto3
-            self.s3_client = boto3.client('s3')
+            from botocore.config import Config
+            self.s3_client = boto3.client(
+                's3',
+                endpoint_url=os.getenv('S3_ENDPOINT') or None,
+                region_name=os.getenv('AWS_DEFAULT_REGION') or None,
+                config=Config(s3={'addressing_style': 'virtual'}),
+            )
 
     def read(self, analysis_id: UUID, key: str) -> Image.Image:
         prefix = f'analyses/{analysis_id}/'
