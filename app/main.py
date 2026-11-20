@@ -5,8 +5,9 @@ from pathlib import Path
 from threading import Lock
 from uuid import UUID
 import os
+import secrets
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from PIL import UnidentifiedImageError
 
@@ -20,8 +21,9 @@ class PredictRequest(BaseModel):
 
 
 def create_app(runtime_loader=None, photo_reader_loader=None):
-    @asynccontextmanager
-    async def lifespan(application: FastAPI):
+    def initialize(application: FastAPI):
+        if hasattr(application.state, 'runtime'):
+            return
         if runtime_loader is None:
             model_dir = Path(os.getenv('MODEL_DIR', 'modelo')).resolve()
             model_prefix = os.getenv('MODEL_S3_PREFIX', '').strip()
@@ -45,6 +47,10 @@ def create_app(runtime_loader=None, photo_reader_loader=None):
         application.state.runtime = runtime
         application.state.photo_reader = reader
         application.state.inference_lock = Lock()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        initialize(application)
         yield
         del application.state.runtime
         del application.state.photo_reader
@@ -63,7 +69,10 @@ def create_app(runtime_loader=None, photo_reader_loader=None):
         return {'status': 'ready'}
 
     @application.post('/v1/predict')
-    def predict(request: PredictRequest):
+    def predict(request: PredictRequest, service_token: str | None = Header(default=None, alias='X-BCS-Service-Token')):
+        required_token = os.getenv('BCS_SERVICE_TOKEN')
+        if required_token and not secrets.compare_digest(service_token or '', required_token):
+            raise HTTPException(401, 'No autorizado')
         if not 1 <= len(request.photo_keys) <= 5:
             raise HTTPException(400, 'Se requieren entre 1 y 5 fotos')
         if len(set(request.photo_keys)) != len(request.photo_keys):
@@ -100,6 +109,7 @@ def create_app(runtime_loader=None, photo_reader_loader=None):
             result.update(application.state.runtime.predict_crops(crops))
             return result
 
+    application.state.initialize_runtime = lambda: initialize(application)
     return application
 
 

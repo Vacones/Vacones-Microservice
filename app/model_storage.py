@@ -17,13 +17,8 @@ def ensure_model_artifacts(model_dir: Path, bucket: str, prefix: str,
     root.mkdir(parents=True, exist_ok=True)
     entries = manifest_entries(manifest)
     if s3_client is None:
-        import boto3
-        from botocore.config import Config
-        s3_client = boto3.client(
-            's3', endpoint_url=os.getenv('S3_ENDPOINT') or None,
-            region_name=os.getenv('AWS_DEFAULT_REGION') or None,
-            config=Config(s3={'addressing_style': 'virtual'}),
-        )
+        from .s3_client import create_s3_client
+        s3_client = create_s3_client()
 
     for expected, relative in entries:
         path = (root / relative).resolve()

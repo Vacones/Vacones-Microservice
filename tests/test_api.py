@@ -68,3 +68,16 @@ def test_no_valid_photo_returns_abstention():
     assert body['bcs'] is None
     assert body['n_fotos_usadas'] == 0
     assert body['error'] == 'ninguna foto válida'
+
+
+def test_prediction_requires_service_token_when_configured(monkeypatch):
+    monkeypatch.setenv('BCS_SERVICE_TOKEN', 'test-only-secret')
+    analysis_id = str(uuid4())
+    key = f'analyses/{analysis_id}/3.jpg'
+    with client() as api:
+        payload = {'analysis_id': analysis_id, 'photo_keys': [key]}
+        assert api.post('/v1/predict', json=payload).status_code == 401
+        assert api.post('/v1/predict', json=payload,
+                        headers={'X-BCS-Service-Token': 'wrong'}).status_code == 401
+        assert api.post('/v1/predict', json=payload,
+                        headers={'X-BCS-Service-Token': 'test-only-secret'}).status_code == 200

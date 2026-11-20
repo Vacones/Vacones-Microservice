@@ -1,0 +1,20 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+ENV MODEL_DIR=/tmp/modelo \
+    PHOTO_SOURCE=s3 \
+    TORCH_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    XDG_CACHE_HOME=/tmp/cache \
+    MPLCONFIGDIR=/tmp/matplotlib \
+    YOLO_CONFIG_DIR=/tmp/ultralytics
+
+RUN dnf install -y mesa-libGL glib2 && dnf clean all
+COPY requirements-api.txt requirements-model.txt ${LAMBDA_TASK_ROOT}/
+RUN python -m pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 \
+      --index-url https://download.pytorch.org/whl/cpu && \
+    python -m pip install --no-cache-dir -r requirements-api.txt -r requirements-model.txt
+COPY app/ ${LAMBDA_TASK_ROOT}/app/
+COPY codigo/ ${LAMBDA_TASK_ROOT}/codigo/
+COPY manifest/ ${LAMBDA_TASK_ROOT}/manifest/
+CMD ["app.lambda_handler.handler"]

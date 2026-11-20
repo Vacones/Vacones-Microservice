@@ -85,3 +85,16 @@ Sube los cinco archivos que figuran en `manifest/HUELLAS.txt` al bucket privado 
 En las variables del servicio `bcs` configura `MODEL_DIR=/tmp/modelo`, `MODEL_S3_PREFIX=models/bcs-v1`, `BCS_BUCKET`, `S3_ENDPOINT`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`. Las cinco últimas variables pueden ser referencias al bucket `photos`. Mantén `PHOTO_SOURCE=s3`, el healthcheck `/ready` y el servicio en la red privada. No se necesita un volumen para los pesos en esta modalidad.
 
 Al arrancar, el servicio descarga los archivos faltantes o alterados, valida cada SHA-256 contra el manifiesto incluido en la imagen y solo entonces carga YOLO, DINOv2 y Ridge. Si falta un objeto o su contenido no coincide, el arranque falla y `/ready` no queda disponible. El contenedor de Railway usa almacenamiento temporal, así que descargará los pesos de nuevo cuando se reinicie o despierte; si más adelante se usa un volumen escribible, `MODEL_DIR` puede apuntar allí para conservar la caché.
+
+## AWS Lambda con backend en Railway
+
+`Dockerfile.lambda` construye una imagen `linux/amd64` para Lambda. El contenedor no incluye pesos ni fotos. En cada arranque frío descarga los cinco artefactos desde el bucket privado, verifica `manifest/HUELLAS.txt` y carga YOLO, DINOv2 y Ridge una sola vez. Las siguientes invocaciones del mismo contenedor reutilizan el modelo. El adaptador `app.lambda_handler.handler` expone las mismas rutas HTTP mediante Mangum.
+
+Configuración de la función:
+
+- `PHOTO_SOURCE=s3`, `MODEL_DIR=/tmp/modelo`, `MODEL_S3_PREFIX=models/bcs-v1`, `BCS_BUCKET=<Bucket Name de Railway>`, `S3_ENDPOINT=<Endpoint URL de Railway>` y `BCS_S3_REGION=auto`. El nombre visible `photos` del recurso no es el valor de `Bucket Name`.
+- `BCS_S3_ACCESS_KEY_ID` y `BCS_S3_SECRET_ACCESS_KEY`: credenciales del bucket Railway. Se usan explícitamente porque las credenciales `AWS_*` del rol Lambda pertenecen a AWS. No poner valores en Git ni en la imagen.
+- `BCS_SERVICE_TOKEN`: clave larga y aleatoria, compartida solo con el backend. Lambda no atiende solicitudes si falta. El backend debe enviarla en `X-BCS-Service-Token`.
+- Memoria inicial recomendada: 3008 MB; tiempo máximo: 240 s; almacenamiento `/tmp`: 512 MB; concurrencia reservada: 1. Medir la primera predicción y ajustar antes de uso real.
+
+El backend conserva `POST /api/...` como API pública de la aplicación y llama a la URL HTTPS de Lambda mediante `BCS_SERVICE_URL`. Solo el backend guarda el análisis y la evaluación en PostgreSQL. La app móvil nunca llama a Lambda directamente. La Function URL puede usar `AuthType NONE` únicamente después de configurar `BCS_SERVICE_TOKEN` en ambos lados y verificar que una predicción sin ese encabezado responde 401.
