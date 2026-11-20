@@ -7,7 +7,7 @@ Microservicio FastAPI para estimar el BCS de una vaca con YOLO, DINOv2 ViT-S/14 
 - `GET /health`: proceso vivo.
 - `GET /ready`: pesos verificados y modelos cargados.
 - `POST /v1/predict`: `{"analysis_id":"UUID","photo_keys":["analyses/UUID/1.jpg", ...]}`. Acepta entre 1 y 5 claves únicas; el backend envía 3.
-- Las fotos se leen de `PHOTO_HOST_PATH`; los pesos de `MODEL_HOST_PATH`. Ambos directorios se montan **solo lectura**. Ni las fotos ni los pesos forman parte de Git o de la imagen.
+- En local, las fotos se leen de `PHOTO_HOST_PATH` y los pesos de `MODEL_HOST_PATH`. Ambos directorios se montan **solo lectura**. En Railway, `PHOTO_SOURCE=s3` lee las fotos del bucket privado y `MODEL_S3_PREFIX` descarga los pesos a `MODEL_DIR` antes de cargar el modelo. Ni las fotos ni los pesos forman parte de Git o de la imagen.
 - `manifest/HUELLAS.txt` registra los SHA-256 de los cinco artefactos finales. El servicio falla al arrancar si falta alguno o cambia su contenido.
 
 ## 1. Preparar Docker Desktop y rutas locales
@@ -78,6 +78,10 @@ Para detener el servicio:
 docker compose down
 ```
 
-## Despliegue posterior
+## Railway: modelo desde bucket privado
 
-El lector de fotos también admite `PHOTO_SOURCE=s3` y `BCS_BUCKET`, usando las credenciales de IAM del contenedor. Para alojarlo en la nube habrá que suministrar los mismos artefactos desde almacenamiento privado, comprobar sus SHA-256, mantener el servicio en red privada y cambiar `BCS_SERVICE_URL` del backend. Este repositorio todavía no crea esos recursos.
+Sube los cinco archivos que figuran en `manifest/HUELLAS.txt` al bucket privado `photos`, bajo `models/bcs-v1/`, conservando las subcarpetas `detector/` y `pesos/`. Comprueba primero las huellas locales con el comando de la sección 2. Los archivos no deben subirse a Git ni añadirse a la imagen Docker.
+
+En las variables del servicio `bcs` configura `MODEL_DIR=/tmp/modelo`, `MODEL_S3_PREFIX=models/bcs-v1`, `BCS_BUCKET`, `S3_ENDPOINT`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`. Las cinco últimas variables pueden ser referencias al bucket `photos`. Mantén `PHOTO_SOURCE=s3`, el healthcheck `/ready` y el servicio en la red privada. No se necesita un volumen para los pesos en esta modalidad.
+
+Al arrancar, el servicio descarga los archivos faltantes o alterados, valida cada SHA-256 contra el manifiesto incluido en la imagen y solo entonces carga YOLO, DINOv2 y Ridge. Si falta un objeto o su contenido no coincide, el arranque falla y `/ready` no queda disponible. El contenedor de Railway usa almacenamiento temporal, así que descargará los pesos de nuevo cuando se reinicie o despierte; si más adelante se usa un volumen escribible, `MODEL_DIR` puede apuntar allí para conservar la caché.
